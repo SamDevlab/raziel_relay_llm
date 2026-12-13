@@ -1,0 +1,30 @@
+name: Lab API access qualification
+on:
+  push:
+    branches: [lab/cp101-api-access]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ['3.11', '3.12', '3.13']
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 0f8dd5e5f31acb2910a2bbd21ce731348aff6719
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: git rev-parse HEAD
+      - run: python -m pip install langchain-openai langgraph cryptography fastapi uvicorn python-dotenv httpx pytest ruff
+      - run: python -m ruff check core/api_access.py tests/test_api_access.py
+      - run: python -m pytest tests/test_router.py tests/test_api_access.py -q
+      - name: Check browser script syntax
+        run: |
+          python -c "from pathlib import Path; s=Path('static/index.html').read_text(); Path('/tmp/raziel-ui.js').write_text(s.split('<script>')[1].split('</script>')[0])"
+          node --check /tmp/raziel-ui.js
