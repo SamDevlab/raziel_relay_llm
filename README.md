@@ -107,9 +107,26 @@ tests/      test scripts (being migrated to pytest)
 
 ## Security note
 
-The server is meant for **local development** right now: it has no
-authentication, no rate limiting and CORS allows any origin. Do not expose it
-to the internet as is. Never commit your `.env` or the `keys/` folder.
+The server is intended for **local development**. Optional API protection can
+be enabled with these environment settings:
+
+- `RAZIEL_API_KEYS`: comma-separated high-entropy keys (generate with
+  `python -c "import secrets; print(secrets.token_urlsafe(32))"`). Empty disables
+  authentication and rate limiting for local-only use.
+- `RAZIEL_RATE_LIMIT_PER_MINUTE`: positive integer, default 60, shared by
+  `/ask` and `/status` for each valid key in a rolling minute.
+- `RAZIEL_CORS_ORIGINS`: comma-separated permitted browser origins, empty
+  by default. Same-origin requests need no CORS configuration.
+
+Send a key using the `X-API-Key` header, or enter it in the web UI. Invalid
+or missing keys return 401 when authentication is enabled. A limit hit
+returns 429 with `Retry-After`. The health endpoint and web shell remain
+public. The browser does not save the key to persistent storage.
+
+The limiter is in-memory, per process, and resets on restart; it is not
+distributed DoS protection. Use HTTPS, network restrictions, reverse-proxy
+limits and an appropriate production security review before public
+deployment. Never commit your `.env` or the `keys/` folder.
 
 ## Contributing
 
