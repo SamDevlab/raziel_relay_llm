@@ -1,0 +1,55 @@
+name: Lab container smoke
+
+on:
+  push:
+    branches: [lab/cp091-docker-smoke]
+
+permissions:
+  contents: read
+
+jobs:
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 0e21b698a6cc31373f1a8e488e2c9140ab10e4e6
+          persist-credentials: false
+      - name: Build exact candidate with synthetic secret exclusions
+        shell: bash
+        run: |
+          set -euo pipefail
+          git rev-parse HEAD
+          mkdir -p keys core/keys
+          printf 'synthetic-canary-not-a-secret' > .env
+          printf 'synthetic-canary-not-a-secret' > keys/private_key.pem
+          printf 'synthetic-canary-not-a-secret' > core/.env
+          printf 'synthetic-canary-not-a-secret' > core/keys/private_key.pem
+          docker build --tag raziel-lab:cp091 .
+          docker run --rm --network none --entrypoint python raziel-lab:cp091 -c 'import os; from pathlib import Path; assert os.getuid() == 10001; assert not Path("/app/.env").exists(); assert not Path("/app/core/.env").exists(); assert not Path("/app/keys/private_key.pem").exists(); assert not Path("/app/core/keys").exists(); print("UID and secret exclusion passed")'
+      - name: Start offline server and verify key persistence
+        shell: bash
+        run: |
+          set -euo pipefail
+          trap 'docker logs raziel-lab 2>/dev/null || true; docker rm -f raziel-lab 2>/dev/null || true; docker volume rm raziel-lab-keys 2>/dev/null || true' EXIT
+          docker volume create raziel-lab-keys
+          start() {
+            docker run -d --name raziel-lab --network none -v raziel-lab-keys:/app/keys raziel-lab:cp091
+            for attempt in $(seq 1 60); do
+              state=$(docker inspect -f '{{.State.Health.Status}}' raziel-lab)
+              if [ "$state" = healthy ]; then return 0; fi
+              if [ "$(docker inspect -f '{{.State.Running}}' raziel-lab)" != true ]; then return 1; fi
+              sleep 2
+            done
+            return 1
+          }
+          start
+          docker exec raziel-lab python -c 'import json, urllib.request as u; assert json.load(u.urlopen("http://127.0.0.1:8000/health"))["status"] == "healthy"; assert u.urlopen("http://127.0.0.1:8000/").status == 200; assert u.urlopen("http://127.0.0.1:8000/status").status == 200; print("Health, UI and status passed")'
+          docker exec raziel-lab python -c 'from pathlib import Path; import stat; p=Path("/app/keys/private_key.pem"); assert p.is_file(); assert stat.S_IMODE(p.stat().st_mode) == 0o600; print("Private key permissions passed")'
+          before=$(docker exec raziel-lab sha256sum /app/keys/public_key.pem)
+          docker rm -f raziel-lab
+          start
+          after=$(docker exec raziel-lab sha256sum /app/keys/public_key.pem)
+          test "$before" = "$after"
+          echo "Key persistence passed"
