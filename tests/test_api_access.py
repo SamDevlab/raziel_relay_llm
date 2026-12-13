@@ -58,7 +58,7 @@ def configured_server(monkeypatch, tmp_path):
     monkeypatch.setenv("RAZIEL_API_KEYS", "synthetic-a,synthetic-b")
     monkeypatch.setenv("RAZIEL_RATE_LIMIT_PER_MINUTE", "2")
     monkeypatch.setenv("RAZIEL_CORS_ORIGINS", "https://example.invalid")
-    import core.security as security
+    from core import security
 
     monkeypatch.setattr(security.RazielSecurity, "load_keys", lambda self: True)
     original = sys.modules.pop("core.server", None)
