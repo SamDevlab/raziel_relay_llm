@@ -1,6 +1,7 @@
 """Offline tests for request authentication, limits, and CORS."""
 import importlib
 import sys
+from types import SimpleNamespace
 
 import pytest
 from fastapi import HTTPException
@@ -113,3 +114,31 @@ def test_legacy_local_mode(configured_server, monkeypatch):
     with TestClient(configured_server.app) as client:
         assert client.get("/status").status_code == 200
         assert client.post("/ask", json={"message": "test", "tier": "invalid"}).status_code == 400
+
+
+def test_authorized_query_preserves_pipeline(configured_server, monkeypatch):
+    server = configured_server
+    calls = []
+    monkeypatch.setattr(server, "route_query", lambda message, tier: SimpleNamespace(
+        complexity=SimpleNamespace(value="simple"),
+        use_gemini=False, use_gpt4o=True, use_claude=False, tier="free",
+    ))
+
+    def process(message, **kwargs):
+        calls.append((message, kwargs))
+        return {
+            "response": "synthetic answer", "sefer_context": "", "mandate_check": "ok",
+            "timestamp": "2026-01-01T00:00:00", "status": "success",
+        }
+
+    monkeypatch.setattr(server.raziel_logic, "process", process)
+    monkeypatch.setattr(server.raziel_security, "sign_message", lambda text: "synthetic")
+    monkeypatch.setattr(server.raziel_security, "verify_signature", lambda text, sig: True)
+    with TestClient(server.app) as client:
+        result = client.post("/ask", headers={"X-API-Key": "synthetic-a"},
+                             json={"message": "offline request"})
+        assert result.status_code == 200, result.text
+        assert result.json()["response"] == "synthetic answer"
+        assert calls == [("offline request", {
+            "skip_gemini": True, "skip_gpt4o": False, "skip_claude": True,
+        })]
