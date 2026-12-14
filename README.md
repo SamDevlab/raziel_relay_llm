@@ -101,8 +101,10 @@ the full Python installation still includes those dependencies.
 
 The health check verifies that the HTTP server responds, not that any external
 LLM provider is reachable. This image is for local use only: keep the port
-bound to loopback as above. The API does not yet have authentication or rate
-limiting.
+bound to loopback as above. Authentication and rate limiting are optional and
+disabled unless `RAZIEL_API_KEYS` is set; see the [Security note](#security-note).
+Pass `RAZIEL_API_KEYS`, `RAZIEL_RATE_LIMIT_PER_MINUTE` and `RAZIEL_CORS_ORIGINS`
+through `--env-file` like the provider settings.
 
 ## API
 
