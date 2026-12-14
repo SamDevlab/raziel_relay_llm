@@ -1,0 +1,7 @@
+# Dependencies for the FastAPI server and free-provider pipeline.
+langchain-openai
+langgraph
+cryptography
+fastapi
+uvicorn
+python-dotenv

@@ -1,0 +1,28 @@
+# Limit the build context to the local web server.
+**
+!Dockerfile
+!requirements-server.txt
+!core/
+!core/**
+!adapters/
+!adapters/**
+!static/
+!static/**
+
+# Exclude secrets and generated files even inside allowed directories.
+**/.env
+**/.env.*
+**/keys
+**/keys/**
+**/*.key
+**/*.pem
+**/*.p12
+**/*.pfx
+**/__pycache__
+**/__pycache__/**
+**/*.pyc
+**/*.pyo
+**/*.faiss
+**/*.pkl
+**/*.bak
+**/*.bak2

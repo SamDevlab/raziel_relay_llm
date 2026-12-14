@@ -2,12 +2,7 @@
 # Following the Master Mandate: "All dependencies must serve the greater good"
 
 # Core AI Framework
-langchain-openai  # also used for free OpenAI-compatible providers (Groq, OpenRouter, Ollama)
-langgraph
-cryptography
-fastapi
-uvicorn
-python-dotenv
+-r requirements-server.txt
 
 # Academic Knowledge Verification
 # "Truth must be verifiable through multiple sources" - Master Mandate

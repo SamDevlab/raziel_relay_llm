@@ -76,6 +76,36 @@ python -m core.server
 
 Then open http://localhost:8000 for the web UI.
 
+## Docker (local development)
+
+Build the web server and create a named volume for its signing keys:
+
+```bash
+docker build -t raziel-relay .
+docker volume create raziel-keys
+docker run --rm --name raziel -p 127.0.0.1:8000:8000 \
+  --env-file .env -v raziel-keys:/app/keys raziel-relay
+```
+
+Open http://localhost:8000. Configure a provider in your local `.env` before
+running the container. For Ollama on the host, set
+`OLLAMA_BASE_URL=http://host.docker.internal:11434/v1` and add
+`--add-host=host.docker.internal:host-gateway` to the run command on Linux
+(where the host Ollama service must be reachable from the container).
+
+The image runs as UID/GID 10001 and generates signing keys at runtime. Keep
+the named volume to preserve those keys across restarts; do not share it or
+include it in the image. Credentials are supplied at runtime only. The image
+contains the web pipeline, not the optional academic research/FAISS tooling;
+the full Python installation still includes those dependencies.
+
+The health check verifies that the HTTP server responds, not that any external
+LLM provider is reachable. This image is for local use only: keep the port
+bound to loopback as above. Authentication and rate limiting are optional and
+disabled unless `RAZIEL_API_KEYS` is set; see the [Security note](#security-note).
+Pass `RAZIEL_API_KEYS`, `RAZIEL_RATE_LIMIT_PER_MINUTE` and `RAZIEL_CORS_ORIGINS`
+through `--env-file` like the provider settings.
+
 ## API
 
 | Method | Path | Description |
