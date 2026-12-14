@@ -311,6 +311,9 @@
             
             <div class="loading" id="loading">Raziel is contemplating</div>
             
+            <label for="apiKey">API key (if required)</label>
+            <input id="apiKey" type="password" autocomplete="off" spellcheck="false">
+            <button type="button" onclick="loadStatus()">Refresh status</button>
             <div class="input-area">
                 <textarea id="userInput" placeholder="Ask Raziel anything... (Press Ctrl+Enter to send)"></textarea>
                 <button onclick="sendMessage()" id="sendButton">Send</button>
@@ -340,9 +343,19 @@
             }
         });
         
+        function apiHeaders() {
+            const key = document.getElementById('apiKey').value;
+            return key ? { 'X-API-Key': key } : {};
+        }
+
         async function loadStatus() {
             try {
-                const response = await fetch('/status');
+                const response = await fetch('/status', { headers: apiHeaders() });
+                if (!response.ok) {
+                    document.getElementById('statusGrid').textContent = response.status === 401
+                        ? 'API key required or invalid.' : 'Status unavailable (' + response.status + ').';
+                    return;
+                }
                 const status = await response.json();
                 
                 const statusGrid = document.getElementById('statusGrid');
@@ -361,9 +374,10 @@
                     </div>
                     <div class="status-item active">
                         <label>Mandate</label>
-                        <value>${status.master_mandate}</value>
+                        <value id="mandateStatus"></value>
                     </div>
                 `;
+                document.getElementById('mandateStatus').textContent = status.master_mandate;
             } catch (error) {
                 console.error('Failed to load status:', error);
             }
@@ -397,6 +411,7 @@
                     method: 'POST',
                     headers: {
                         'Content-Type': 'application/json',
+                        ...apiHeaders(),
                     },
                     body: JSON.stringify({
                         message: message,
@@ -433,23 +448,24 @@
             const messageEl = document.createElement('div');
             messageEl.className = `message ${type}`;
             
-            let metadataHtml = '';
+            // Render untrusted messages as text, never executable markup.
+            const senderEl = document.createElement('div');
+            senderEl.className = 'sender';
+            senderEl.textContent = sender;
+            messageEl.appendChild(senderEl);
+            const textEl = document.createElement('div');
+            textEl.className = 'text';
+            textEl.style.whiteSpace = 'pre-wrap';
+            textEl.textContent = text;
+            messageEl.appendChild(textEl);
             if (metadata) {
-                metadataHtml = `
-                    <div class="metadata">
-                        <strong>Tier:</strong> ${metadata.tier} | 
-                        <strong>Cost:</strong> $${metadata.cost.toFixed(4)} | 
-                        <strong>Mandate:</strong> ${metadata.mandate}
-                    </div>
-                `;
+                const details = document.createElement('div');
+                details.className = 'metadata';
+                details.textContent = 'Tier: ' + metadata.tier + ' | Cost: $'
+                    + metadata.cost.toFixed(4) + ' | Mandate: ' + metadata.mandate;
+                messageEl.appendChild(details);
             }
-            
-            messageEl.innerHTML = `
-                <div class="sender">${sender}</div>
-                <div class="text">${text.replace(/\n/g, '<br>')}</div>
-                ${metadataHtml}
-            `;
-            
+
             messagesDiv.appendChild(messageEl);
             messagesDiv.scrollTop = messagesDiv.scrollHeight;
         }
