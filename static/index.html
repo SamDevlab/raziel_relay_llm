@@ -348,9 +348,25 @@
             return key ? { 'X-API-Key': key } : {};
         }
 
+        function rateLimitMessage(response) {
+            const retryAfter = response.headers.get('Retry-After');
+            if (retryAfter !== null && /^\d+$/.test(retryAfter)) {
+                const seconds = Number(retryAfter);
+                if (Number.isSafeInteger(seconds)) {
+                    return 'Rate limit exceeded. Try again in ' + seconds
+                        + (seconds === 1 ? ' second.' : ' seconds.');
+                }
+            }
+            return 'Rate limit exceeded. Try again later.';
+        }
+
         async function loadStatus() {
             try {
                 const response = await fetch('/status', { headers: apiHeaders() });
+                if (response.status === 429) {
+                    document.getElementById('statusGrid').textContent = rateLimitMessage(response);
+                    return;
+                }
                 if (!response.ok) {
                     document.getElementById('statusGrid').textContent = response.status === 401
                         ? 'API key required or invalid.' : 'Status unavailable (' + response.status + ').';
@@ -420,6 +436,10 @@
                     })
                 });
                 
+                if (response.status === 429) {
+                    addMessage('raziel', rateLimitMessage(response), 'System', null);
+                    return;
+                }
                 const data = await response.json();
                 
                 if (response.ok) {
