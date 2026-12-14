@@ -13,7 +13,8 @@ can fulfill. Be honest about limitations."
 ═══════════════════════════════════════════════════════════════════════════════
 """
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Request, Security, Depends
+from fastapi.security import APIKeyHeader
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
@@ -21,9 +22,11 @@ from pydantic import BaseModel
 from typing import Optional, Dict, Any
 from datetime import datetime
 import logging
+import os
 from pathlib import Path
 
 # Raziel's cognitive modules
+from .api_access import ApiAccess, csv_values
 from .logic import RazielLogic
 from .security import RazielSecurity
 from .economics import TokenEconomics
@@ -45,13 +48,27 @@ app = FastAPI(
 
 static_files = StaticFiles(directory=Path(__file__).resolve().parent.parent / "static")
 
-# Enable CORS for local development
+# Same-origin web UI works without CORS. Explicitly opt in to other origins.
+allowed_origins = csv_values(os.getenv("RAZIEL_CORS_ORIGINS", ""))
+api_access = ApiAccess(
+    csv_values(os.getenv("RAZIEL_API_KEYS", "")),
+    limit=int(os.getenv("RAZIEL_RATE_LIMIT_PER_MINUTE", "60")),
+)
+key_header = APIKeyHeader(name="X-API-Key", auto_error=False)
+
+
+async def require_api_access(api_key: Optional[str] = Security(key_header)):
+    """Authorize before provider work or detailed status disclosure."""
+    api_access.authorize(api_key)
+
+
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],  # In production, specify exact origins
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_origins=list(allowed_origins),
+    allow_credentials=False,
+    allow_methods=["GET", "POST"],
+    allow_headers=["Content-Type", "X-API-Key"],
 )
 
 # Initialize Raziel's components
@@ -110,7 +127,7 @@ async def root(request: Request):
     return await static_files.get_response("index.html", request.scope)
 
 
-@app.get("/status", response_model=StatusResponse)
+@app.get("/status", response_model=StatusResponse, dependencies=[Depends(require_api_access)])
 async def get_status():
     """
     Get system status
@@ -141,7 +158,8 @@ async def get_status():
         "free_tier_quotas": "Free providers enforce rate limits (requests/tokens per minute and per day)",
         "payment_processing": "Not implemented - no Stripe/PayPal backend",
         "user_database": "Not implemented - no persistent storage",
-        "rate_limiting": "Not implemented - no DOS protection"
+        "rate_limiting": ("Per-key, per-process; no distributed DoS protection"
+                          if api_access.enabled else "Disabled - no API keys configured")
     }
     
     return StatusResponse(
@@ -158,7 +176,7 @@ async def get_status():
     )
 
 
-@app.post("/ask", response_model=QueryResponse)
+@app.post("/ask", response_model=QueryResponse, dependencies=[Depends(require_api_access)])
 async def ask_raziel(query: QueryRequest):
     """
     Ask Raziel a question
