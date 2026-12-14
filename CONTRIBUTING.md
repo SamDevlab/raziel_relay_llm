@@ -43,6 +43,14 @@ python -m pip install -r requirements-dev.txt
 python -m pytest tests/test_router.py -q
 ```
 
+For the offline API and static UI tests, install the server dependencies
+from the Quick start as well as the development requirements. The latter
+include HTTPX for FastAPI's TestClient:
+
+```bash
+python -m pytest tests/test_api_access.py tests/test_static_ui.py -q
+```
+
 Other test scripts are still being migrated to pytest. Run those scripts
 individually as needed.
 
