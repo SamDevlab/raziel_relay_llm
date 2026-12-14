@@ -1,0 +1,33 @@
+name: Lab dev HTTPX
+on:
+  push:
+    branches: [lab/cp124-dev-httpx]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Minimal install regression
+        run: |
+          python -m venv /tmp/minimal
+          /tmp/minimal/bin/pip install fastapi pytest
+          if /tmp/minimal/bin/python -c 'from fastapi.testclient import TestClient'; then
+            echo 'Baseline unexpectedly passed'
+            exit 1
+          fi
+          /tmp/minimal/bin/pip install -r requirements-dev.txt
+          /tmp/minimal/bin/python -c 'from fastapi.testclient import TestClient'
+      - name: Install server and development dependencies
+        run: |
+          python -m pip install langchain-openai langgraph cryptography fastapi uvicorn python-dotenv -r requirements-dev.txt
+          python -m pip check
+      - name: Offline tests
+        run: python -m pytest tests/test_router.py tests/test_force_claude.py tests/test_api_access.py tests/test_static_ui.py -q
